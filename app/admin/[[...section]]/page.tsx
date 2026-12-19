@@ -3,6 +3,8 @@ import Link from "next/link";
 import { editor, database } from "@/lib/server";
 import { redirect, notFound } from "next/navigation";
 import Editor from "@/components/editor";
+import AdminLoginButton from "@/components/admin-login-button";
+import AdminSections from "@/components/admin-sections";
 import AdminPayments from "@/components/admin-payments";
 export default async function Admin({
   params,
@@ -38,17 +40,12 @@ export default async function Admin({
       <div className="row">
         <h1>Dashboard &amp; transactions</h1>
         <form action={logout}>
-          <button>Editor sign out</button>
+          <AdminLoginButton signOut />
         </form>
       </div>
-      <div className="filters">
-        {tabs.map((t) => (
-          <Link key={t} href={t === "overview" ? "/admin" : "/admin/" + t}>
-            {t === "overview" ? "Card amounts" : t === "transactions" ? "Transactions" : "Submitted payments"}
-          </Link>
-        ))}
-      </div>
-      {section === "payments" ? <AdminPayments /> : <Editor section={section} scenarios={ordered} />}
+      <AdminSections section={section}>
+        {section === "payments" ? <AdminPayments /> : <Editor section={section} scenarios={ordered} />}
+      </AdminSections>
       <Link href="/dashboard">Published preview →</Link>
     </main>
   );

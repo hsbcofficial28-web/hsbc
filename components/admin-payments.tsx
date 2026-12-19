@@ -1,4 +1,5 @@
 ﻿"use client";
+import { LoadingLabel } from "@/components/admin-loading";
 import { useEffect, useRef, useState } from "react";
 
 type Payment = { id: string; beneficiary_name: string; amount_paise: number; method: string; remarks: string; status: string; created_at: string };
@@ -8,6 +9,7 @@ export default function AdminPayments({ includeSuccessful = false }: { includeSu
   const [editing, setEditing] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState("");
   const [loading, setLoading] = useState(true);
   const [checked, setChecked] = useState<string[]>([]);
   const [bulkDate, setBulkDate] = useState("");
@@ -32,11 +34,11 @@ export default function AdminPayments({ includeSuccessful = false }: { includeSu
   function change(id: string, patch: Partial<Payment>) {
     setPayments((current) => current.map((payment) => payment.id === id ? { ...payment, ...patch } : payment));
   }
-  async function updateDates(ids: string[], value: string) {
+  async function updateDates(ids: string[], value: string, bulk = false) {
     requestVersion.current++;
     const date = new Date(`${value}Z`);
     if (Number.isNaN(date.getTime())) { setMessage("Enter a valid date and time."); return; }
-    setBusy(true); setMessage("");
+    setBusy(true); setBusyAction(bulk ? "bulk" : `date-${ids[0]}`); setMessage("");
     try {
       const response = await fetch("/api/admin/payments/bulk", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, date: date.toISOString() }) });
       const result = await response.json();
@@ -48,11 +50,11 @@ export default function AdminPayments({ includeSuccessful = false }: { includeSu
       }));
       setChecked([]); setMessage(`${result.data.length} payment dates updated.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update dates."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setBusyAction(""); }
   }
   async function save(payment: Payment) {
     requestVersion.current++;
-    setBusy(true); setMessage("");
+    setBusy(true); setBusyAction(`save-${payment.id}`); setMessage("");
     try {
       const response = await fetch(`/api/admin/payments/${payment.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount_paise: payment.amount_paise, method: payment.method, remarks: payment.remarks, status: payment.status }) });
       const result = await response.json();
@@ -63,14 +65,14 @@ export default function AdminPayments({ includeSuccessful = false }: { includeSu
       setEditing((current) => current.filter((id) => id !== payment.id));
       setMessage("Payment updated.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update payment."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setBusyAction(""); }
   }
   return <section className="admin-editor-panel admin-transactions">
     <h2>{includeSuccessful ? "Submitted payment activity" : "Submitted payments"}</h2><p>{includeSuccessful ? "View and edit submitted payments of all statuses." : "View and edit payments that are not yet successful."}</p>
-    {loading && <p role="status">Loading payments...</p>}
+    {loading && <LoadingLabel>Loading payments...</LoadingLabel>}
     {busy && <p role="status">Updating payments, please wait...</p>}
     {payments.length > 0 && <>
-      <div className="admin-bulk-actions"><span>{checked.length} selected</span><label>New date and time (UTC)<input type="datetime-local" value={bulkDate} onChange={(event) => setBulkDate(event.target.value)} /></label><button type="button" disabled={!checked.length || !bulkDate || busy} onClick={() => updateDates(checked, bulkDate)}>Update selected dates</button></div>
+      <div className="admin-bulk-actions"><span>{checked.length} selected</span><label>New date and time (UTC)<input type="datetime-local" value={bulkDate} onChange={(event) => setBulkDate(event.target.value)} /></label><button type="button" disabled={!checked.length || !bulkDate || busy} onClick={() => updateDates(checked, bulkDate, true)}>{busyAction === "bulk" ? <LoadingLabel>Updating...</LoadingLabel> : "Update selected dates"}</button></div>
       <div className="scroll admin-transaction-table"><table><thead><tr>
         <th><input type="checkbox" aria-label="Select all payments" checked={payments.length > 0 && checked.length === payments.length} onChange={(event) => setChecked(event.target.checked ? payments.map((p) => p.id) : [])} /></th><th>Beneficiary</th><th>Date and time (UTC)</th><th>Method</th><th>Amount</th><th>Status</th><th>Remarks</th><th>Actions</th>
       </tr></thead>{payments.map((payment) => <tbody key={payment.id}><tr>
@@ -84,7 +86,7 @@ export default function AdminPayments({ includeSuccessful = false }: { includeSu
         <label>Method<select value={payment.method} onChange={(event) => change(payment.id, { method: event.target.value })}><option>IMPS</option><option>NEFT</option><option>RTGS</option></select></label>
         <label>Status<select value={payment.status} onChange={(event) => change(payment.id, { status: event.target.value })}><option>Pending</option><option>Processed</option><option>Successful</option><option>Failed</option></select></label>
         <label>Remarks<input maxLength={200} value={payment.remarks} onChange={(event) => change(payment.id, { remarks: event.target.value })} /></label>
-        <button type="button" className="primary" disabled={busy} onClick={() => save(payment)}>Save payment</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => save(payment)}>{busyAction === `save-${payment.id}` ? <LoadingLabel>Saving...</LoadingLabel> : "Save payment"}</button>
       </div></td></tr>}</tbody>)}</table></div>
     </>}
     {!loading && !payments.length && !message && <p>No payments to display.</p>}
